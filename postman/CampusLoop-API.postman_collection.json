@@ -1,0 +1,113 @@
+{
+  "info": {
+    "_postman_id": "6cfc2aa4-2c7b-4ac8-9c80-campusloop001",
+    "name": "CampusLoop - Lost and Found Portal API",
+    "description": "API validation evidence collection for the Campus Lost and Found Portal. Run requests in order after setting variables. Student and admin tokens are saved automatically by login tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "studentName", "value": "Demo Student" },
+    { "key": "studentEmail", "value": "student.demo@example.com" },
+    { "key": "studentPassword", "value": "StudentPass123!" },
+    { "key": "adminEmail", "value": "admin@campus.edu" },
+    { "key": "adminPassword", "value": "ChangeThisAdminPassword123!" },
+    { "key": "studentToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "itemId", "value": "" },
+    { "key": "myItemId", "value": "" },
+    { "key": "claimId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 - Health check",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API is running', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "02 - Register student (valid)",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"{{studentName}}\",\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/register" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Registration returns success or already-registered conflict', function () { pm.expect([201,409]).to.include(pm.response.code); });", "if (pm.response.code === 201) { const body = pm.response.json(); pm.collectionVariables.set('studentToken', body.token); }"] } }]
+    },
+    {
+      "name": "03 - Login student (valid)",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Student login successful', function () { pm.response.to.have.status(200); });", "pm.collectionVariables.set('studentToken', pm.response.json().token);"] } }]
+    },
+    {
+      "name": "04 - Login with invalid password",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"WrongPassword123\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Invalid credentials are rejected', function () { pm.response.to.have.status(401); });"] } }]
+    },
+    {
+      "name": "05 - Login with missing fields",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{studentEmail}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Missing required input returns 400', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "06 - Get current student (protected)",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }], "url": "{{baseUrl}}/api/auth/me" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Authenticated user profile returned', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().user.email).to.eql(pm.collectionVariables.get('studentEmail')); });"] } }]
+    },
+    {
+      "name": "07 - Get and search listings",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/items?sort=newest&q=" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Listings are returned', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().items).to.be.an('array'); });", "const items = pm.response.json().items; if (items.length) pm.collectionVariables.set('itemId', items[0]._id);"] } }]
+    },
+    {
+      "name": "08 - Get one item",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/items/{{itemId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Single item is returned', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().item._id).to.eql(pm.collectionVariables.get('itemId')); });"] } }]
+    },
+    {
+      "name": "09 - Create item report (valid)",
+      "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"itemName\": \"Demo Student Notebook\",\n  \"category\": \"Books & Notes\",\n  \"description\": \"Blue notebook with a data structures label on the first page.\",\n  \"location\": \"Library - First Floor\",\n  \"itemDate\": \"2026-11-28\",\n  \"type\": \"lost\",\n  \"imageUrl\": \"\"\n}" }, "url": "{{baseUrl}}/api/items" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Item report created', function () { pm.response.to.have.status(201); });", "pm.collectionVariables.set('myItemId', pm.response.json().item._id);"] } }]
+    },
+    {
+      "name": "10 - Create item with invalid category",
+      "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"itemName\": \"Invalid Sample\",\n  \"category\": \"Invalid Category\",\n  \"description\": \"This is an invalid sample item.\",\n  \"location\": \"Campus\",\n  \"itemDate\": \"2026-11-28\",\n  \"type\": \"lost\"\n}" }, "url": "{{baseUrl}}/api/items" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Invalid category is rejected', function () { pm.response.to.have.status(400); });"] } }]
+    },
+    {
+      "name": "11 - Update own item report",
+      "request": { "method": "PUT", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"description\": \"Updated description: blue notebook with a data structures label and spiral binding.\"\n}" }, "url": "{{baseUrl}}/api/items/{{myItemId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Own listing can be updated', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "12 - Submit claim (valid)",
+      "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"itemId\": \"{{itemId}}\",\n  \"message\": \"I can identify the scratch mark near the charging port and describe the keyring attached to this item.\",\n  \"contactInfo\": \"student.demo@example.com\"\n}" }, "url": "{{baseUrl}}/api/claims" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Claim submitted or duplicate prevented', function () { pm.expect([201,409,400]).to.include(pm.response.code); });", "if (pm.response.code === 201) pm.collectionVariables.set('claimId', pm.response.json().claim._id);"] } }]
+    },
+    {
+      "name": "13 - Get my claims",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }], "url": "{{baseUrl}}/api/claims/mine" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('My claims list is returned', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().claims).to.be.an('array'); });"] } }]
+    },
+    {
+      "name": "14 - Get claims received by student",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }], "url": "{{baseUrl}}/api/claims/received" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Claims received list is returned', function () { pm.response.to.have.status(200); });"] } }]
+    },
+    {
+      "name": "15 - Login administrator",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Administrator login successful', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().user.role).to.eql('admin'); });", "pm.collectionVariables.set('adminToken', pm.response.json().token);"] } }]
+    },
+    {
+      "name": "16 - Admin statistics (protected admin route)",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/stats" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Admin statistics are returned', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().stats).to.have.property('items'); });"] } }]
+    },
+    {
+      "name": "17 - Admin review claim (approve if pending)",
+      "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\"\n}" }, "url": "{{baseUrl}}/api/claims/{{claimId}}/review" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Claim reviewed (or reports why it cannot be reviewed)', function () { pm.expect([200,400,404,409]).to.include(pm.response.code); });"] } }]
+    },
+    {
+      "name": "18 - Unauthorized admin access (negative test)",
+      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/admin/stats" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Protected endpoint rejects missing token', function () { pm.response.to.have.status(401); });"] } }]
+    }
+  ]
+}
